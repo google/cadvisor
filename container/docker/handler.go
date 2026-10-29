@@ -132,6 +132,7 @@ func newContainerHandler(
 	fsInfo fs.FsInfo,
 	storageDriver StorageDriver,
 	storageDir string,
+	containerdSnapshotter bool,
 	cgroupSubsystems map[string]string,
 	inHostNamespace bool,
 	metadataEnvAllowList []string,
@@ -163,7 +164,7 @@ func newContainerHandler(
 	otherStorageDir := path.Join(storageDir, pathToContainersDir, id)
 
 	var rootfsStorageDir, zfsFilesystem, zfsParent string
-	if storageDriver == ContainerdSnapshotterStorageDriver {
+	if containerdSnapshotter {
 		ctx := namespaces.WithNamespace(context.Background(), "moby")
 		cntr, err := containerdClient.LoadContainer(ctx, id)
 		if err != nil {
