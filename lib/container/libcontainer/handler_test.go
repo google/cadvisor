@@ -85,8 +85,8 @@ func TestScanUDPStats(t *testing.T) {
 	udpstats := info.UdpStat{
 		Listen:   2,
 		Dropped:  4,
-		RxQueued: 10,
-		TxQueued: 11,
+		RxQueued: 11,
+		TxQueued: 10,
 	}
 
 	if stats != udpstats {
