@@ -740,7 +740,7 @@ func scanUDPStats(r io.Reader) (info.UdpStat, error) {
 		}
 
 		var rx, tx uint64
-		_, err := fmt.Sscanf(fs[4], "%X:%X", &rx, &tx)
+		_, err := fmt.Sscanf(fs[4], "%X:%X", &tx, &rx)
 		if err != nil {
 			continue
 		}
