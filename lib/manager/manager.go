@@ -1085,6 +1085,25 @@ func (m *manager) watchForNewContainers(quit chan error) error {
 			case <-quit:
 				var errs partialFailure
 
+				// Keep reading the events channel while the watchers stop. A
+				// watcher can be blocked delivering an event into the full
+				// channel, and its Stop() waits for that same goroutine: with
+				// nobody reading, the two wait on each other forever and Stop()
+				// never returns (seen when many containers stop at once).
+				// Events that arrive while stopping are dropped.
+				stopDraining := make(chan struct{})
+				drained := make(chan struct{})
+				go func() {
+					defer close(drained)
+					for {
+						select {
+						case <-m.eventsChannel:
+						case <-stopDraining:
+							return
+						}
+					}
+				}()
+
 				// Stop processing events if asked to quit.
 				for i, watcher := range m.containerWatchers {
 					err := watcher.Stop()
@@ -1092,6 +1111,8 @@ func (m *manager) watchForNewContainers(quit chan error) error {
 						errs.append(fmt.Sprintf("watcher %d", i), "Stop", err)
 					}
 				}
+				close(stopDraining)
+				<-drained
 
 				if len(errs) > 0 {
 					quit <- errs
