@@ -12,7 +12,7 @@ require (
 	github.com/mistifyio/go-zfs v2.1.1+incompatible
 	github.com/moby/moby/api v1.54.1
 	github.com/moby/moby/client v0.4.0
-	github.com/moby/sys/mountinfo v0.7.2
+	github.com/moby/sys/mountinfo v0.8.0
 	github.com/opencontainers/cgroups v0.1.1
 	github.com/opencontainers/runc v1.4.3
 	github.com/opencontainers/runtime-spec v1.3.0
