@@ -4,6 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ page.title | default: site.title | escape }} · cAdvisor documentation</title>
+  <meta name="color-scheme" content="light dark">
+  <script>
+    // Apply the saved choice before the first paint, even on long reference pages.
+    const themeKey = 'cadvisor-docs-theme';
+    const root = document.documentElement;
+    try {
+      const saved = localStorage.getItem(themeKey);
+      if (saved === 'light' || saved === 'dark') root.style.colorScheme = saved;
+    } catch {
+      // Storage is optional.
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const picker = document.querySelector('#theme');
+      picker.value = root.style.colorScheme || 'system';
+      picker.parentElement.hidden = false;
+      picker.addEventListener('change', () => {
+        root.style.colorScheme = picker.value === 'system' ? '' : picker.value;
+        try {
+          localStorage.setItem(themeKey, picker.value);
+        } catch {
+          // Keep the selected theme for this page.
+        }
+      });
+    });
+  </script>
   <link rel="stylesheet" href="{{ '/assets/docs.css' | relative_url }}">
   <script defer src="{{ '/assets/search.js' | relative_url }}"></script>
 </head>
@@ -19,6 +45,14 @@
         <input type="search" aria-label="Search documentation" placeholder="Search documentation" autocomplete="off">
         <div id="results" aria-live="polite" hidden></div>
       </div>
+      <label hidden>
+        <span>Theme</span>
+        <select id="theme" aria-label="Color theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
       <a href="https://github.com/google/cadvisor">GitHub ↗</a>
     </div>
   </header>
