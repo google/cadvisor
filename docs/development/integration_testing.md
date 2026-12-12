@@ -2,7 +2,7 @@
 
 ## Docker-based tests
 
-The cAdvisor integration tests are run per-pr using [Github Actions](https://help.github.com/en/actions). Workflow configuration can be found at [.github/workflows/test.yml](.github/workflows/test.yml). Tests are executed in Docker containers run on MS Azure virtual machines.
+The cAdvisor integration tests are run per-pr using [Github Actions](https://help.github.com/en/actions). Workflow configuration can be found at [.github/workflows/test.yml](https://github.com/google/cadvisor/blob/master/.github/workflows/test.yml). Tests are executed in Docker containers run on MS Azure virtual machines.
 
 To run them locally Docker must be installed on your machine. Following command allows you to execute default suite of integration tests:
 
@@ -12,7 +12,7 @@ make docker-test-integration
 
 Build scripts take care of building cAdvisor and integration tests, and executing them against running cAdvisor process.
 
-In order to run non-default tests suites (e.g. such that rely on third-party C libraries) you must source one of the files available at [build/config](build/config), e.g.:
+In order to run non-default tests suites (e.g. such that rely on third-party C libraries) you must source one of the files available at [build/config](https://github.com/google/cadvisor/tree/master/build/config), e.g.:
 
 ```
 source build/config/libpfm4.sh && make docker-test-integration

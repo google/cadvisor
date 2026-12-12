@@ -2,16 +2,16 @@
 
 ## With Docker
 
-We have a Docker image that includes everything you need to get started. Simply run:
+Use the [Docker quick start](https://github.com/google/cadvisor#quick-start-running-cadvisor-in-a-docker-container) for the recommended host mounts. The example below binds the web port to localhost.
 
 ```
-VERSION=v0.35.0 # use the latest release version from https://github.com/google/cadvisor/releases
+VERSION=0.61.1 # use the latest release version from https://github.com/google/cadvisor/releases
 sudo docker run \
   --volume=/:/rootfs:ro \
   --volume=/var/run:/var/run:rw \
   --volume=/sys:/sys:ro \
   --volume=/var/lib/docker/:/var/lib/docker:ro \
-  --publish=8080:8080 \
+  --publish=127.0.0.1:8080:8080 \
   --detach=true \
   --name=cadvisor \
   ghcr.io/google/cadvisor:$VERSION # for versions prior to v0.53.0, use gcr.io/cadvisor/cadvisor instead
