@@ -123,6 +123,24 @@ func getRwLayerID(containerID, storageDir string, sd StorageDriver, dockerVersio
 	return string(bytes), err
 }
 
+// containerdSnapshotterRootfsDir returns the rootfs directory of a container
+// whose filesystem is managed by the containerd snapshotter. The path in the
+// containerd spec is a host path, so it is joined with rootFs, the same way
+// storageDir is for the other storage drivers.
+func containerdSnapshotterRootfsDir(containerdClient containerd.ContainerdClient, id, rootFs string) (string, error) {
+	ctx := namespaces.WithNamespace(context.Background(), "moby")
+	cntr, err := containerdClient.LoadContainer(ctx, id)
+	if err != nil {
+		return "", err
+	}
+
+	var spec specs.Spec
+	if err := json.Unmarshal(cntr.Spec.Value, &spec); err != nil {
+		return "", err
+	}
+	return path.Join(rootFs, spec.Root.Path), nil
+}
+
 // newContainerHandler returns a new container.ContainerHandler
 func newContainerHandler(
 	client *dclient.Client,
@@ -164,17 +182,10 @@ func newContainerHandler(
 
 	var rootfsStorageDir, zfsFilesystem, zfsParent string
 	if storageDriver == ContainerdSnapshotterStorageDriver {
-		ctx := namespaces.WithNamespace(context.Background(), "moby")
-		cntr, err := containerdClient.LoadContainer(ctx, id)
+		rootfsStorageDir, err = containerdSnapshotterRootfsDir(containerdClient, id, rootFs)
 		if err != nil {
 			return nil, err
 		}
-
-		var spec specs.Spec
-		if err := json.Unmarshal(cntr.Spec.Value, &spec); err != nil {
-			return nil, err
-		}
-		rootfsStorageDir = spec.Root.Path
 	} else {
 		rwLayerID, err := getRwLayerID(id, storageDir, storageDriver, dockerVersion)
 		if err != nil {
