@@ -290,6 +290,24 @@ func TestContainerStatsFromV1(t *testing.T) {
 	}
 }
 
+func TestDeprecatedStatsFromV1WithoutDiskIo(t *testing.T) {
+	// With the diskIO metric disabled the container still has an io cgroup
+	// (HasDiskIo), but its stats carry no DiskIo.
+	cont := &v1.ContainerInfo{
+		Spec: v1.ContainerSpec{HasCpu: true, HasMemory: true, HasDiskIo: true},
+		Stats: []*v1.ContainerStats{{
+			Timestamp: timestamp,
+			Cpu:       &v1.CpuStats{},
+			Memory:    &v1.MemoryStats{},
+		}},
+	}
+	stats := DeprecatedStatsFromV1(cont)
+	if assert.Len(t, stats, 1) {
+		assert.True(t, stats[0].HasDiskIo)
+		assert.Equal(t, v1.DiskIoStats{}, stats[0].DiskIo)
+	}
+}
+
 func TestInstCpuStats(t *testing.T) {
 	tests := []struct {
 		last *v1.ContainerStats
