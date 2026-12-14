@@ -332,6 +332,10 @@ func countFds(dirPath string, linkBuf []byte) (fds, sockets uint64, err error) {
 	dirfd := int(dir.Fd())
 	for _, name := range names {
 		n, err := unix.Readlinkat(dirfd, name, linkBuf)
+		// Retry when interrupted by a signal, as os.Readlink does.
+		for err == unix.EINTR {
+			n, err = unix.Readlinkat(dirfd, name, linkBuf)
+		}
 		if err != nil {
 			klog.V(4).Infof("error while reading %q link: %v", dirPath+"/"+name, err)
 			continue
