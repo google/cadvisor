@@ -15,6 +15,7 @@
 package metrics
 
 import (
+	"sort"
 	"testing"
 
 	"github.com/google/cadvisor/lib/container"
@@ -24,7 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestPrometheusCollectorCachedDescsKeepExtraLabels guards the cached descs
+// TestPrometheusCollectorCachedDescsKeepExtraLabels guards the per-scrape descs
 // against sharing one backing array. When two raw labels collide after
 // sanitizing ("foo.bar" and "foo_bar" both become "foo_bar") one is dropped,
 // which leaves spare capacity in the base label slice; building every desc
@@ -74,19 +75,61 @@ func TestPrometheusCollectorCachedDescsKeepExtraLabels(t *testing.T) {
 	}
 }
 
-// TestDescsForKeepsOnlyTheLatestLayout checks the cache is bounded: a new
-// label layout replaces the previous one instead of accumulating next to it.
-func TestDescsForKeepsOnlyTheLatestLayout(t *testing.T) {
-	c := NewPrometheusCollector(testSubcontainersInfoProvider{}, DefaultContainerLabels, container.AllMetrics, now, info.RequestOptions{})
+// TestPrometheusCollectorCollidingLabelsUseThePresentOne covers raw labels
+// that sanitize to the same name ("foo.bar" and "foo_bar" both become
+// "foo_bar"): each container must report the value of the one it has, and a
+// container that has both the first in sorted order.
+func TestPrometheusCollectorCollidingLabelsUseThePresentOne(t *testing.T) {
+	// Three containers: /docker/...0, ...1 and ...2.
+	provider := fanOutInfoProvider{n: 3}
+	containers, err := provider.GetRequestedContainersInfo("/", info.RequestOptions{})
+	require.NoError(t, err)
+	names := make([]string, 0, len(containers))
+	for name := range containers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	onlyDot, onlyUnderscore, both := names[0], names[1], names[2]
 
-	a := c.descsFor([]string{"id", "name"})
-	require.Same(t, a, c.descsFor([]string{"id", "name"}), "same layout must hit the cache")
+	c := NewPrometheusCollector(provider, func(container *info.ContainerInfo) map[string]string {
+		s := map[string]string{LabelID: container.Name}
+		switch container.Name {
+		case onlyDot:
+			s["foo.bar"] = "from-dot"
+		case onlyUnderscore:
+			s["foo_bar"] = "from-underscore"
+		case both:
+			s["foo.bar"] = "both-dot"
+			s["foo_bar"] = "both-underscore"
+		}
+		return s
+	}, container.AllMetrics, now, info.RequestOptions{})
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(c)
 
-	b := c.descsFor([]string{"id", "name", "zone"})
-	require.NotSame(t, a, b)
-	assert.Same(t, b, c.descCache.Load(), "the new layout must be the only cached entry")
-
-	a2 := c.descsFor([]string{"id", "name"})
-	assert.NotSame(t, a, a2, "an evicted layout is rebuilt, not retained")
-	assert.Same(t, a2, c.descCache.Load())
+	want := map[string]string{
+		onlyDot:        "from-dot",
+		onlyUnderscore: "from-underscore",
+		both:           "both-dot", // "foo.bar" sorts before "foo_bar"
+	}
+	// Twice: the result must not depend on map iteration order.
+	for scrape := 1; scrape <= 2; scrape++ {
+		mfs, err := reg.Gather()
+		require.NoError(t, err, "scrape %d", scrape)
+		checked := 0
+		for _, mf := range mfs {
+			if mf.GetName() != "container_last_seen" {
+				continue
+			}
+			for _, m := range mf.GetMetric() {
+				labels := map[string]string{}
+				for _, lp := range m.GetLabel() {
+					labels[lp.GetName()] = lp.GetValue()
+				}
+				assert.Equalf(t, want[labels[LabelID]], labels["foo_bar"], "scrape %d: container %s", scrape, labels[LabelID])
+				checked++
+			}
+		}
+		require.Equal(t, 3, checked, "scrape %d: expected one container_last_seen per container", scrape)
+	}
 }

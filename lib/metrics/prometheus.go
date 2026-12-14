@@ -19,8 +19,6 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
-	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/cadvisor/lib/container"
@@ -114,9 +112,6 @@ type PrometheusCollector struct {
 	containerLabelsFunc ContainerLabelsFunc
 	includedMetrics     container.MetricSet
 	opts                info.RequestOptions
-	// descCache holds the prebuilt descs for the most recent base-label
-	// layout; see descsFor.
-	descCache atomic.Pointer[scrapeDescs]
 }
 
 // NewPrometheusCollector returns a new PrometheusCollector. The passed
@@ -2270,13 +2265,11 @@ func BaseContainerLabels(whiteList []string) func(container *info.ContainerInfo)
 	}
 }
 
-// scrapeDescs holds the *prometheus.Desc set for one base-label layout. Descs
-// depend only on the metric and on the label names, which are the same for
-// every container in a scrape and stable across scrapes, so building them
-// per container per scrape (as upstream cadvisor does) is pure waste.
+// scrapeDescs holds the *prometheus.Desc set for one scrape. Descs depend
+// only on the metric and on the label names, which are the same for every
+// container in a scrape, so they are built once per Collect instead of once
+// per container. Nothing is kept between scrapes.
 type scrapeDescs struct {
-	// key identifies the base-label layout the descs were built for.
-	key            string
 	creationTime   *prometheus.Desc
 	startTime      *prometheus.Desc
 	cpuPeriod      *prometheus.Desc
@@ -2289,21 +2282,12 @@ type scrapeDescs struct {
 	metrics []*prometheus.Desc
 }
 
-// descsFor returns the descs for the given base-label layout. Only the most
-// recently used layout is kept: every container in a scrape shares one layout
-// and it is the same from scrape to scrape, so a single entry gives all the
-// reuse there is, while keeping memory bounded no matter how label keys churn
-// over the life of the process (a layout change costs one rebuild).
-func (c *PrometheusCollector) descsFor(labels []string) *scrapeDescs {
-	key := strings.Join(labels, "\x00")
-	if d := c.descCache.Load(); d != nil && d.key == key {
-		return d
-	}
-	// The cached descs hold on to this slice; give them a private copy with
-	// no spare capacity so nothing can append into it in place.
+// newScrapeDescs builds the descs for one scrape from its base label names.
+func (c *PrometheusCollector) newScrapeDescs(labels []string) *scrapeDescs {
+	// The descs hold on to this slice; give them a private copy with no
+	// spare capacity so nothing can append into it in place.
 	labels = append(make([]string, 0, len(labels)), labels...)
 	d := &scrapeDescs{
-		key:            key,
 		creationTime:   prometheus.NewDesc("container_creation_time_seconds", "Container creation time since unix epoch in seconds.", labels, nil),
 		startTime:      prometheus.NewDesc("container_start_time_seconds", "Start time of the container since unix epoch in seconds.", labels, nil),
 		cpuPeriod:      prometheus.NewDesc("container_spec_cpu_period", "CPU period of the container.", labels, nil),
@@ -2317,7 +2301,6 @@ func (c *PrometheusCollector) descsFor(labels []string) *scrapeDescs {
 	for i, cm := range c.containerMetrics {
 		d.metrics[i] = cm.desc(labels)
 	}
-	c.descCache.Store(d)
 	return d
 }
 
@@ -2336,35 +2319,48 @@ func (c *PrometheusCollector) collectContainersInfo(ch chan<- prometheus.Metric)
 	}
 
 	// The label layout is shared by every container in this scrape: compute
-	// it once, in a deterministic order, so descs can be cached by layout.
+	// it once, in a deterministic order, and build the descs for it once.
 	rawKeys := make([]string, 0, len(rawLabels))
 	for l := range rawLabels {
 		rawKeys = append(rawKeys, l)
 	}
 	sort.Strings(rawKeys)
 	labels := make([]string, 0, len(rawKeys))
-	labelKeys := make([]string, 0, len(rawKeys)) // raw key feeding labels[i]
+	// labelKeys[i] are the raw keys that sanitize to labels[i]. Usually one;
+	// several when distinct raw labels collide ("foo.bar" and "foo_bar").
+	labelKeys := make([][]string, 0, len(rawKeys))
 	for _, l := range rawKeys {
 		sl := sanitizeLabelName(l)
-		duplicate := false
-		for _, x := range labels {
+		at := -1
+		for i, x := range labels {
 			if sl == x {
-				duplicate = true
+				at = i
 				break
 			}
 		}
-		if !duplicate {
+		if at < 0 {
 			labels = append(labels, sl)
-			labelKeys = append(labelKeys, l)
+			labelKeys = append(labelKeys, []string{l})
+		} else {
+			labelKeys[at] = append(labelKeys[at], l)
 		}
 	}
-	descs := c.descsFor(labels)
+	descs := c.newScrapeDescs(labels)
 
 	for _, cont := range containers {
 		containerLabels := c.containerLabelsFunc(cont)
 		values := make([]string, len(labelKeys))
-		for i, l := range labelKeys {
-			values[i] = containerLabels[l]
+		for i, keys := range labelKeys {
+			values[i] = containerLabels[keys[0]]
+			if len(keys) > 1 {
+				// Colliding raw labels: use the first one this container has.
+				for _, k := range keys {
+					if v, ok := containerLabels[k]; ok {
+						values[i] = v
+						break
+					}
+				}
+			}
 		}
 
 		// Container spec
