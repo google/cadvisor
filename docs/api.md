@@ -18,7 +18,7 @@ The resource name for Docker container information is as follows:
 
 `/api/v1.3/events/<absolute container name>`
 
-Querying the endpoint receives a list of events which are a serialized `Event` JSON objects (found in [info/v1/container.go](../info/v1/container.go)).
+Querying the endpoint receives a list of events which are a serialized `Event` JSON objects (found in [info/v1/container.go](https://github.com/google/cadvisor/blob/master/info/v1/container.go)).
 
 The endpoint accepts a certain number of query parameters:
 
@@ -45,7 +45,7 @@ The resource name for Docker container information is as follows:
 
 `/api/v1.2/docker/<Docker container name or blank for all Docker containers>`
 
-The Docker name can be either the UUID or the short name of the container. It returns the information of the specified container(s). The information is returned as a list of serialized `ContainerInfo` JSON objects (found in [info/v1/container.go](../info/v1/container.go)).
+The Docker name can be either the UUID or the short name of the container. It returns the information of the specified container(s). The information is returned as a list of serialized `ContainerInfo` JSON objects (found in [info/v1/container.go](https://github.com/google/cadvisor/blob/master/info/v1/container.go)).
 
 ## Version 1.1
 
@@ -57,7 +57,7 @@ The resource name for subcontainer information is as follows:
 
 `/api/v1.1/subcontainers/<absolute container name>`
 
-Where the absolute container name follows the lmctfy naming convention (described bellow). It returns the information of the specified container and all subcontainers (recursively). The information is returned as a list of serialized `ContainerInfo` JSON objects (found in [info/v1/container.go](../info/v1/container.go)).
+Where the absolute container name follows the lmctfy naming convention (described bellow). It returns the information of the specified container and all subcontainers (recursively). The information is returned as a list of serialized `ContainerInfo` JSON objects (found in [info/v1/container.go](https://github.com/google/cadvisor/blob/master/info/v1/container.go)).
 
 ## Version 1.0
 
@@ -87,7 +87,7 @@ The container information is returned as a JSON object containing:
 - Detailed resource usage statistics of the container for the last `N` seconds (`N` is globally configurable in cAdvisor)
 - Histogram of resource usage from the creation of the container
 
-The actual object is the marshalled JSON of the `ContainerInfo` struct found in [info/v1/container.go](../info/v1/container.go)
+The actual object is the marshalled JSON of the `ContainerInfo` struct found in [info/v1/container.go](https://github.com/google/cadvisor/blob/master/info/v1/container.go)
 
 ### Machine Information
 
@@ -104,4 +104,4 @@ This resource is read-only. The machine information is returned as a JSON object
 - Network devices: mac addresses, MTU, and speed (if available)
 - Machine topology: Nodes, cores, threads, per-node memory, and caches
 
-The actual object is the marshalled JSON of the `MachineInfo` struct found in [info/v1/machine.go](../info/v1/machine.go)
+The actual object is the marshalled JSON of the `MachineInfo` struct found in [info/v1/machine.go](https://github.com/google/cadvisor/blob/master/info/v1/machine.go)

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page.title | default: site.title | escape }} · cAdvisor documentation</title>
+  <meta name="color-scheme" content="light dark">
+  <script>
+    // Apply the saved choice before the first paint, even on long reference pages.
+    const themeKey = 'cadvisor-docs-theme';
+    const root = document.documentElement;
+    try {
+      const saved = localStorage.getItem(themeKey);
+      if (saved === 'light' || saved === 'dark') root.style.colorScheme = saved;
+    } catch {
+      // Storage is optional.
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const picker = document.querySelector('#theme');
+      picker.value = root.style.colorScheme || 'system';
+      picker.parentElement.hidden = false;
+      picker.addEventListener('change', () => {
+        root.style.colorScheme = picker.value === 'system' ? '' : picker.value;
+        try {
+          localStorage.setItem(themeKey, picker.value);
+        } catch {
+          // Keep the selected theme for this page.
+        }
+      });
+    });
+  </script>
+  <link rel="stylesheet" href="{{ '/assets/docs.css' | relative_url }}">
+  <script defer src="{{ '/assets/search.js' | relative_url }}"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <div class="container">
+      <a class="brand" href="{{ '/' | relative_url }}">
+        <img src="https://raw.githubusercontent.com/google/cadvisor/master/logo.png" alt="cAdvisor" width="118" height="52">
+        <span>Documentation</span>
+      </a>
+      <div class="search" role="search" hidden>
+        <input type="search" aria-label="Search documentation" placeholder="Search documentation" autocomplete="off">
+        <div id="results" aria-live="polite" hidden></div>
+      </div>
+      <label hidden>
+        <span>Theme</span>
+        <select id="theme" aria-label="Color theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <a href="https://github.com/google/cadvisor">GitHub ↗</a>
+    </div>
+  </header>
+  <div class="container layout">
+    <nav aria-label="Documentation" id="guide">
+      <a class="menu" href="#guide">☰ Browse documentation</a>
+      <a class="close" href="#content">× Close navigation</a>
+      {% for group in site.data.navigation %}
+        <section>
+          <h2>{{ group[0] }}</h2>
+          {% for item in group[1] %}
+            <a href="{{ item[1] | relative_url }}"{% if page.url == item[1] %} aria-current="page"{% endif %}>{{ item[0] }}</a>
+          {% endfor %}
+        </section>
+      {% endfor %}
+    </nav>
+    <main id="content">
+      {{ content }}
+      <footer>
+        <a href="https://github.com/google/cadvisor/blob/master/docs/{{ page.path }}">View source</a>
+        <a href="https://github.com/google/cadvisor/releases">GitHub releases</a>
+        <a href="https://github.com/google/cadvisor/blob/master/LICENSE">Apache 2.0</a>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>
