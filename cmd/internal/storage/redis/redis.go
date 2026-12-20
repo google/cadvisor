@@ -16,6 +16,7 @@ package redis
 
 import (
 	"encoding/json"
+	"flag"
 	"os"
 	"sync"
 	"time"
@@ -56,8 +57,22 @@ func new() (storage.StorageDriver, error) {
 		hostname,
 		*storage.ArgDbName,
 		*storage.ArgDbHost,
+		redisPassword(),
 		*storage.ArgDbBufferDuration,
 	)
+}
+
+// redisPassword returns the password to authenticate with, or "" for none.
+// The shared -storage_driver_password flag defaults to "root" for the other
+// backends, so it is only used when it was set explicitly.
+func redisPassword() string {
+	password := ""
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "storage_driver_password" {
+			password = *storage.ArgDbPassword
+		}
+	})
+	return password
 }
 
 func (s *redisStorage) defaultReadyToFlush() bool {
@@ -116,14 +131,20 @@ func (s *redisStorage) Close() error {
 // machineName: A unique identifier to identify the host that runs the current cAdvisor
 // instance is running on.
 // redisHost: The host which runs redis.
+// redisPassword: The password to authenticate with, or "" to connect without AUTH.
 // redisKey: The key for the Data that stored in the redis
 func newStorage(
 	machineName,
 	redisKey,
-	redisHost string,
+	redisHost,
+	redisPassword string,
 	bufferDuration time.Duration,
 ) (storage.StorageDriver, error) {
-	conn, err := redis.Dial("tcp", redisHost)
+	var opts []redis.DialOption
+	if redisPassword != "" {
+		opts = append(opts, redis.DialPassword(redisPassword))
+	}
+	conn, err := redis.Dial("tcp", redisHost, opts...)
 	if err != nil {
 		return nil, err
 	}
