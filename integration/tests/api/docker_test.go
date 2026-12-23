@@ -217,12 +217,12 @@ func TestDockerContainerSpec(t *testing.T) {
 	if cgroups.IsCgroup2UnifiedMode() {
 		// cpu shares are converted on cgroupv2 due to conversion between cgroupv1 (cpu.shares) and cgroupv2 (cpu.weight)
 		// When container is created via docker, runc will convert cpu shares to cpu.weight using a log2-based quadratic formula https://github.com/opencontainers/cgroups/blob/v0.0.6/utils.go#L405-L427
-		// And cAdvisor will convert cpu.weight back to cpu shares in https://github.com/google/cadvisor/blob/24e7a9883d12f944fd4403861707f4bafcaf4f3d/container/common/helpers.go#L249-L260
+		// And cAdvisor will convert cpu.weight back to cpu shares in convertCPUWeightToCPULimit, which reverts this formula.
 		// Worked example:
 		// cpuShares = 2048 (input to docker --cpu-shares)
 		// l = log2(2048) = 11; exponent = (l*l + 125*l)/612 - 7/34 = 2.2386; cpuWeight = ceil(10^exponent) = 174 (conversion done by runc)
-		// cpuWeight back to cpuShares = int(2 + ((cpuWeight-1)*262142)/9999)= 4537
-		var cgroupV2Shares uint64 = 4537
+		// cpuWeight back to cpuShares = 2059, the largest number of shares that is converted to a weight of 174
+		var cgroupV2Shares uint64 = 2059
 		assert.Equal(cgroupV2Shares, containerInfo.Spec.Cpu.Limit, "Container should have %d shares, has %d", cgroupV2Shares, containerInfo.Spec.Cpu.Limit)
 	} else {
 		assert.Equal(cpuShares, containerInfo.Spec.Cpu.Limit, "Container should have %d shares, has %d", cpuShares, containerInfo.Spec.Cpu.Limit)
