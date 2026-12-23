@@ -18,6 +18,8 @@
 package containerd
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/containerd/typeurl/v2"
@@ -141,6 +143,95 @@ func TestHandler(t *testing.T) {
 			as.Equal(ts.checkEnvVars, sp.Envs)
 		}
 	}
+}
+
+// loadErrorClient fails the load of the containers in errs.
+type loadErrorClient struct {
+	ContainerdClient
+	errs map[string]error
+}
+
+func (c *loadErrorClient) LoadContainer(ctx context.Context, id string) (*containers.Container, error) {
+	if err := c.errs[id]; err != nil {
+		return nil, err
+	}
+	return c.ContainerdClient.LoadContainer(ctx, id)
+}
+
+func TestPodNetworkStats(t *testing.T) {
+	t.Cleanup(podNetworkReporters.Clear)
+	as := assert.New(t)
+	cntrs := make(map[string]*containers.Container)
+	add := func(id, kind, sandboxID string) {
+		spec, err := typeurl.MarshalAnyToProto(&specs.Spec{Process: &specs.Process{}, Annotations: map[string]string{"io.kubernetes.cri.sandbox-id": sandboxID}})
+		as.NoError(err)
+		cntrs[id] = &containers.Container{ID: id, Labels: map[string]string{"io.cri-containerd.kind": kind}, Spec: spec}
+	}
+	add("pause", "sandbox", "pause")
+	add("with-pause", "container", "pause")
+	add("first", "container", "no-container")
+	add("second", "container", "no-container")
+	add("load-error", "container", "unavailable")
+	add("not-cri", "", "no-container")
+
+	client := &loadErrorClient{ContainerdClient: mockcontainerdClient(cntrs, nil), errs: map[string]error{
+		"no-container": ErrNotFound,
+		"unavailable":  errors.New("unavailable"),
+	}}
+	metrics := container.MetricSet{container.NetworkUsageMetrics: struct{}{}}
+	newHandler := func(id string) *containerdContainerHandler {
+		h, err := newContainerdContainerHandler(client, "/kubepods/pod1/"+id, &mockedMachineInfo{}, nil, nil, false, nil, metrics)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h.(*containerdContainerHandler)
+	}
+	hasNetworkMetrics := func(id string) bool {
+		return newHandler(id).includedMetrics.Has(container.NetworkUsageMetrics)
+	}
+	// keeps returns true if the handler keeps the network stats of a sample
+	// that has an interface.
+	keeps := func(h *containerdContainerHandler) bool {
+		stats := &info.ContainerStats{Network: &info.NetworkStats{Interfaces: []info.InterfaceStats{{Name: "eth0"}}}}
+		h.filterPodNetwork(stats)
+		return len(stats.Network.Interfaces) == 1
+	}
+
+	// A pod with a sandbox container: only the sandbox container reports.
+	as.True(hasNetworkMetrics("pause"))
+	as.True(keeps(newHandler("pause")))
+	as.False(hasNetworkMetrics("with-pause"))
+	// The lookup of the sandbox container failed.
+	as.False(hasNetworkMetrics("load-error"))
+	// The rule is only for CRI containers.
+	as.False(hasNetworkMetrics("not-cri"))
+
+	// A pod with no sandbox container: the first container whose stats have
+	// an interface reports.
+	as.True(hasNetworkMetrics("first"))
+	first, second := newHandler("first"), newHandler("second")
+	as.True(keeps(first))
+	as.False(keeps(second))
+	as.True(keeps(first))
+	// A sample with no interface, as after the exit of the task.
+	first.filterPodNetwork(&info.ContainerStats{Network: &info.NetworkStats{}})
+	as.True(keeps(second))
+	// The second container gets no stats. A new handler for the first
+	// container reports.
+	second.filterPodNetwork(nil)
+	replacement := newHandler("first")
+	as.True(keeps(replacement))
+	as.False(keeps(second))
+	// Cleanup of the old handler of the same container changes nothing.
+	first.Cleanup()
+	as.True(keeps(replacement))
+	// Cleanup of the handler that reports.
+	replacement.Cleanup()
+	as.True(keeps(second))
+
+	// The rule needs the interface metrics.
+	metrics = container.MetricSet{container.NetworkTcpUsageMetrics: struct{}{}}
+	as.Empty(newHandler("first").sandboxID)
 }
 
 func TestGetExitCode(t *testing.T) {
