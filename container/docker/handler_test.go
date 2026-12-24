@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/moby/moby/api/types/container"
+	dockersystem "github.com/moby/moby/api/types/system"
 	dclient "github.com/moby/moby/client"
 	"github.com/stretchr/testify/assert"
 
@@ -40,6 +41,29 @@ type mockDockerClientForExitCode struct {
 
 func (m *mockDockerClientForExitCode) ContainerInspect(ctx context.Context, containerID string, options dclient.ContainerInspectOptions) (dclient.ContainerInspectResult, error) {
 	return m.inspectResp, m.inspectErr
+}
+
+func TestIsContainerdSnapshotter(t *testing.T) {
+	as := assert.New(t)
+
+	// Every snapshotter reports the same driver-type, only the name varies.
+	for _, driver := range []string{"overlayfs", "blockfile", "native", "btrfs"} {
+		as.True(IsContainerdSnapshotter(dockersystem.Info{
+			Driver:       driver,
+			DriverStatus: [][2]string{{"driver-type", "io.containerd.snapshotter.v1"}},
+		}), "%q should be detected as a containerd snapshotter", driver)
+	}
+
+	// Classic graph drivers report other statuses, or none at all.
+	as.False(IsContainerdSnapshotter(dockersystem.Info{Driver: "overlay2"}))
+	as.False(IsContainerdSnapshotter(dockersystem.Info{
+		Driver:       "devicemapper",
+		DriverStatus: [][2]string{{"Pool Name", "docker-thinpool"}},
+	}))
+	as.False(IsContainerdSnapshotter(dockersystem.Info{
+		Driver:       "overlayfs",
+		DriverStatus: [][2]string{{"driver-type", "io.containerd.snapshotter.v1.other"}},
+	}))
 }
 
 func TestStorageDirDetectionWithOldVersions(t *testing.T) {

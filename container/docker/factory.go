@@ -96,20 +96,41 @@ func RootDir() string {
 type StorageDriver string
 
 const (
-	DevicemapperStorageDriver          StorageDriver = "devicemapper"
-	AufsStorageDriver                  StorageDriver = "aufs"
-	OverlayStorageDriver               StorageDriver = "overlay"
-	Overlay2StorageDriver              StorageDriver = "overlay2"
+	DevicemapperStorageDriver StorageDriver = "devicemapper"
+	AufsStorageDriver         StorageDriver = "aufs"
+	OverlayStorageDriver      StorageDriver = "overlay"
+	Overlay2StorageDriver     StorageDriver = "overlay2"
+	// ContainerdSnapshotterStorageDriver is the driver name reported for the
+	// default containerd snapshotter. It does not identify the containerd image
+	// store itself, which can be backed by other snapshotters.
 	ContainerdSnapshotterStorageDriver StorageDriver = "overlayfs"
 	ZfsStorageDriver                   StorageDriver = "zfs"
 	VfsStorageDriver                   StorageDriver = "vfs"
 )
+
+const (
+	driverStatusDriverType    = "driver-type"
+	containerdSnapshotterType = "io.containerd.snapshotter.v1"
+)
+
+// IsContainerdSnapshotter reports whether docker stores image and container
+// data through a containerd snapshotter rather than a classic graph driver.
+// In that mode dockerInfo.Driver holds the snapshotter name (overlayfs,
+// blockfile, native, ...), so the store cannot be identified by comparing it
+// against a fixed value. DriverStatus reports the driver-type in all cases.
+func IsContainerdSnapshotter(dockerInfo dockersystem.Info) bool {
+	return dockerutil.DriverStatusValue(dockerInfo.DriverStatus, driverStatusDriverType) == containerdSnapshotterType
+}
 
 type dockerFactory struct {
 	machineInfoFactory info.MachineInfoFactory
 
 	storageDriver StorageDriver
 	storageDir    string
+
+	// containerdSnapshotter records whether docker uses the containerd image
+	// store, in which case the container rootfs is resolved through containerd.
+	containerdSnapshotter bool
 
 	client           *dclient.Client
 	containerdClient containerd.ContainerdClient
@@ -157,6 +178,7 @@ func (f *dockerFactory) NewContainerHandler(name string, metadataEnvAllowList []
 		f.fsInfo,
 		f.storageDriver,
 		f.storageDir,
+		f.containerdSnapshotter,
 		f.cgroupSubsystems,
 		inHostNamespace,
 		dockerMetadataEnvAllowList,
@@ -355,7 +377,8 @@ func Register(factory info.MachineInfoFactory, fsInfo fs.FsInfo, includedMetrics
 		}
 	}
 
-	if StorageDriver(dockerInfo.Driver) == ContainerdSnapshotterStorageDriver {
+	containerdSnapshotter := IsContainerdSnapshotter(*dockerInfo)
+	if containerdSnapshotter {
 		containerdClient, err = containerd.Client(*containerd.ArgContainerdEndpoint, "moby")
 		if err != nil {
 			return fmt.Errorf("unable to create containerd client: %v", err)
@@ -364,19 +387,20 @@ func Register(factory info.MachineInfoFactory, fsInfo fs.FsInfo, includedMetrics
 
 	klog.V(1).Infof("Registering Docker factory")
 	f := &dockerFactory{
-		cgroupSubsystems:   cgroupSubsystems,
-		client:             client,
-		containerdClient:   containerdClient,
-		dockerVersion:      dockerVersion,
-		dockerAPIVersion:   dockerAPIVersion,
-		fsInfo:             fsInfo,
-		machineInfoFactory: factory,
-		storageDriver:      StorageDriver(dockerInfo.Driver),
-		storageDir:         RootDir(),
-		includedMetrics:    includedMetrics,
-		thinPoolName:       thinPoolName,
-		thinPoolWatcher:    thinPoolWatcher,
-		zfsWatcher:         zfsWatcher,
+		cgroupSubsystems:      cgroupSubsystems,
+		client:                client,
+		containerdClient:      containerdClient,
+		containerdSnapshotter: containerdSnapshotter,
+		dockerVersion:         dockerVersion,
+		dockerAPIVersion:      dockerAPIVersion,
+		fsInfo:                fsInfo,
+		machineInfoFactory:    factory,
+		storageDriver:         StorageDriver(dockerInfo.Driver),
+		storageDir:            RootDir(),
+		includedMetrics:       includedMetrics,
+		thinPoolName:          thinPoolName,
+		thinPoolWatcher:       thinPoolWatcher,
+		zfsWatcher:            zfsWatcher,
 	}
 
 	container.RegisterContainerHandlerFactory(f, []watcher.ContainerWatchSource{watcher.Raw})
