@@ -1,6 +1,8 @@
 name: Test
 on: [push, pull_request]
-jobs:
+permissions:
+  contents: read
+  jobs:
   test:
     strategy:
       matrix:
@@ -11,13 +13,15 @@ jobs:
     timeout-minutes: 30
     steps:
     - name: Install Go
-      uses: actions/setup-go@v6
+      uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
       with:
         go-version: ${{ matrix.go-versions }}
         check-latest: true
     - name: Checkout code
-      uses: actions/checkout@v6
-    - name: Run presubmit checks
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      with:
+              persist-credentials: false
+                  - name: Run presubmit checks
       run: |
         source ${{ matrix.environment-variables }}
         if [[ "${BUILD_PACKAGES}" != "" ]]; then sudo apt-get update; sudo apt-get install ${BUILD_PACKAGES}; fi
@@ -54,8 +58,10 @@ jobs:
     timeout-minutes: 30
     steps:
     - name: Checkout code
-      uses: actions/checkout@v6
-    - name: Run integration tests
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      with:
+              persist-credentials: false
+                  - name: Run integration tests
       env:
         GOLANG_VERSION: ${{ matrix.go-versions }}
         DEBIAN_VERSION: ${{ matrix.debian-version }}
@@ -64,7 +70,7 @@ jobs:
         source ${{ matrix.environment-variables }}
         make docker-test-integration
     - name: Upload cAdvisor log file
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
       if: failure()
       with:
         name: cadvisor-${{ matrix.debian-version }}.log
@@ -78,8 +84,10 @@ jobs:
     timeout-minutes: 30
     steps:
     - name: Checkout code
-      uses: actions/checkout@v6
-    - name: Run CRI-O integration tests
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      with:
+              persist-credentials: false
+                  - name: Run CRI-O integration tests
       env:
         GOLANG_VERSION: ${{ matrix.go-versions }}
       run: |
@@ -87,7 +95,7 @@ jobs:
         source build/config/crio.sh
         make docker-test-integration-crio
     - name: Upload cAdvisor log file
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
       if: failure()
       with:
         name: cadvisor-crio.log
