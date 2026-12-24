@@ -25,6 +25,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/opencontainers/cgroups"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/google/cadvisor/lib/container"
@@ -62,6 +63,36 @@ func TestConvertCpuWeightToCpuLimit(t *testing.T) {
 	_, err = convertCPUWeightToCPULimit(10001)
 	if err == nil {
 		t.Fatalf("convertCPUWeightToCPULimit(10001) must raise an error")
+	}
+}
+
+// The container runtimes convert CPU shares to cpu.weight. Check that the
+// conversion is reverted, up to the precision that is lost by rounding.
+func TestConvertCPUWeightToCPULimitRevertsRuntimeConversion(t *testing.T) {
+	for _, tc := range []struct {
+		shares, weight, limit uint64
+	}{
+		{2, 1, 2},
+		{102, 17, 102}, // A request of 100m in Kubernetes.
+		{512, 59, 521},
+		{1024, 100, 1024}, // The default values.
+		{2048, 174, 2059},
+		{262144, 10000, 262144},
+	} {
+		assert.Equal(t, tc.weight, cgroups.ConvertCPUSharesToCgroupV2Value(tc.shares))
+		limit, err := convertCPUWeightToCPULimit(tc.weight)
+		assert.NoError(t, err)
+		assert.Equal(t, tc.limit, limit, "weight %d", tc.weight)
+	}
+
+	for weight := uint64(1); weight <= 10000; weight++ {
+		limit, err := convertCPUWeightToCPULimit(weight)
+		if err != nil {
+			t.Fatalf("Error in convertCPUWeightToCPULimit: %s", err)
+		}
+		if got := cgroups.ConvertCPUSharesToCgroupV2Value(limit); got != weight {
+			t.Fatalf("convertCPUWeightToCPULimit(%d) = %d, which has a weight of %d", weight, limit, got)
+		}
 	}
 }
 
@@ -159,7 +190,7 @@ func TestGetSpecCgroupV2(t *testing.T) {
 	assert.EqualValues(t, spec.Memory.Reservation, 24680)
 
 	assert.True(t, spec.HasCpu)
-	assert.EqualValues(t, spec.Cpu.Limit, 1286)
+	assert.EqualValues(t, spec.Cpu.Limit, 421)
 	assert.EqualValues(t, spec.Cpu.Period, 100010)
 	assert.EqualValues(t, spec.Cpu.Quota, 20000)
 
@@ -191,7 +222,7 @@ func TestGetSpecCgroupV2Max(t *testing.T) {
 	assert.EqualValues(t, spec.Memory.Reservation, max)
 
 	assert.True(t, spec.HasCpu)
-	assert.EqualValues(t, spec.Cpu.Limit, 1286)
+	assert.EqualValues(t, spec.Cpu.Limit, 421)
 	assert.EqualValues(t, spec.Cpu.Period, 100010)
 	assert.EqualValues(t, spec.Cpu.Quota, 0)
 

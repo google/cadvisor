@@ -23,6 +23,7 @@ import (
 	"math"
 	"os"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -251,18 +252,28 @@ func readString(dirpath string, file string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// Convert from [1-10000] to [2-262144]
+// convertCPUWeightToCPULimit converts cpu.weight [1-10000] to CPU shares
+// [2-262144]. It reverts the conversion done by the container runtimes, so that
+// the default weight of 100 is reported as the default of 1024 shares. The
+// runtimes round up, so several numbers of shares can have the same weight. The
+// largest one is returned.
 func convertCPUWeightToCPULimit(weight uint64) (uint64, error) {
 	const (
 		// minWeight is the lowest value possible for cpu.weight
 		minWeight = 1
 		// maxWeight is the highest value possible for cpu.weight
 		maxWeight = 10000
+		// maxShares is the highest value possible for cpu.shares
+		maxShares = 262144
 	)
 	if weight < minWeight || weight > maxWeight {
 		return 0, fmt.Errorf("convertCPUWeightToCPULimit: invalid cpu weight: %v", weight)
 	}
-	return 2 + ((weight-1)*262142)/9999, nil
+	// Find the first number of shares, i+1, with a higher weight.
+	shares := sort.Search(maxShares, func(i int) bool {
+		return cgroups.ConvertCPUSharesToCgroupV2Value(uint64(i+1)) > weight
+	})
+	return uint64(shares), nil
 }
 
 func parseUint64String(strValue string) uint64 {
