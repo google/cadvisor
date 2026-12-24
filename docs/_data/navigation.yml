@@ -1,0 +1,28 @@
+Getting started:
+  Overview: /
+  Running cAdvisor: /running.html
+  Web UI: /web.html
+  Runtime options: /runtime_options.html
+  Docker images: /deploy.html
+
+Metrics and storage:
+  Prometheus: /storage/prometheus.html
+  Application metrics: /application_metrics.html
+  Storage drivers: /storage/
+  Elasticsearch: /storage/elasticsearch.html
+  InfluxDB: /storage/influxdb.html
+  Kafka: /storage/kafka.html
+  StatsD: /storage/statsd.html
+
+API reference:
+  REST API v1: /api.html
+  REST API v2: /api_v2.html
+  Go client: /clients.html
+
+Development:
+  Contributing: /development/
+  Building and testing: /development/build.html
+  Integration tests: /development/integration_testing.html
+  Issue tracking: /development/issues.html
+  Releases: /development/releasing.html
+  Roadmap: /roadmap.html

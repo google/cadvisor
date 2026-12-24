@@ -1,0 +1,12 @@
+title: cAdvisor
+plugins:
+  - jekyll-optional-front-matter
+  - jekyll-readme-index
+  - jekyll-relative-links
+  - jekyll-titles-from-headings
+  - jekyll-default-layout
+
+titles_from_headings:
+  strip_title: false
+readme_index:
+  with_frontmatter: true
