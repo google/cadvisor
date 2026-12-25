@@ -100,6 +100,7 @@ func (m *manager) GetContainerSpec(containerName string, options info.RequestOpt
 		cinfo, err := cont.GetInfo(false)
 		if err != nil {
 			errs.append(name, "GetInfo", err)
+			continue
 		}
 		spec := m.getAdjustedSpec(cinfo)
 		specs[name] = spec
