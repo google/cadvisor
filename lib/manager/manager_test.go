@@ -40,12 +40,13 @@ import (
 // mockHandler is a minimal container.ContainerHandler for exercising the
 // manager's query/seam surface without the full (pruned) mock packages.
 type mockHandler struct {
-	ref  info.ContainerReference
-	spec info.ContainerSpec
+	ref     info.ContainerReference
+	spec    info.ContainerSpec
+	specErr error
 }
 
 func (h *mockHandler) ContainerReference() (info.ContainerReference, error) { return h.ref, nil }
-func (h *mockHandler) GetSpec() (info.ContainerSpec, error)                 { return h.spec, nil }
+func (h *mockHandler) GetSpec() (info.ContainerSpec, error)                 { return h.spec, h.specErr }
 func (h *mockHandler) GetStats() (*info.ContainerStats, error) {
 	return &info.ContainerStats{Timestamp: time.Now()}, nil
 }
@@ -142,6 +143,22 @@ func TestGetContainerInfo(t *testing.T) {
 	if _, err := m.GetContainerInfo("/missing", &info.ContainerInfoRequest{}); err == nil {
 		t.Errorf("GetContainerInfo(/missing) err = nil, want unknown-container error")
 	}
+}
+
+func TestGetContainerSpecPartialFailure(t *testing.T) {
+	m := newTestManager()
+	m.addContainer(t, "/", "")
+	m.addContainer(t, "/ok", "")
+	// No cached spec yet, and the handler can't read one.
+	bad := m.addContainer(t, "/bad", "")
+	bad.handler.(*mockHandler).specErr = fmt.Errorf("cannot read spec")
+	bad.infoLastUpdatedTime.Store(0)
+
+	specs, err := m.GetContainerSpec("/", info.RequestOptions{IdType: info.TypeName, Recursive: true})
+	assert.ErrorContains(t, err, `"/bad": GetInfo: cannot read spec`)
+	assert.Len(t, specs, 2)
+	assert.True(t, specs["/ok"].HasCpu)
+	assert.NotContains(t, specs, "/bad")
 }
 
 func TestAllDockerContainers(t *testing.T) {
