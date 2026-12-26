@@ -19,6 +19,7 @@ package docker
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path"
 	"strings"
@@ -26,9 +27,13 @@ import (
 
 	"github.com/moby/moby/api/types/container"
 	dclient "github.com/moby/moby/client"
+	"github.com/opencontainers/runtime-spec/specs-go"
 	"github.com/stretchr/testify/assert"
+	"google.golang.org/protobuf/types/known/anypb"
 
 	info "github.com/google/cadvisor/info/v1"
+	"github.com/google/cadvisor/lib/container/containerd"
+	"github.com/google/cadvisor/lib/container/containerd/containers"
 	"github.com/google/cadvisor/lib/fs"
 )
 
@@ -40,6 +45,34 @@ type mockDockerClientForExitCode struct {
 
 func (m *mockDockerClientForExitCode) ContainerInspect(ctx context.Context, containerID string, options dclient.ContainerInspectOptions) (dclient.ContainerInspectResult, error) {
 	return m.inspectResp, m.inspectErr
+}
+
+type fakeContainerdClient struct {
+	containerd.ContainerdClient
+	containers map[string]*containers.Container
+}
+
+func (c *fakeContainerdClient) LoadContainer(ctx context.Context, id string) (*containers.Container, error) {
+	return c.containers[id], nil
+}
+
+func TestContainerdSnapshotterRootfsDir(t *testing.T) {
+	as := assert.New(t)
+	specJSON, err := json.Marshal(specs.Spec{Root: &specs.Root{Path: "/home/docker/rootfs/overlayfs/abcd"}})
+	as.Nil(err)
+	client := &fakeContainerdClient{containers: map[string]*containers.Container{
+		"abcd": {ID: "abcd", Spec: &anypb.Any{Value: specJSON}},
+	}}
+
+	// cAdvisor in the host mount namespace sees the host path as is.
+	dir, err := containerdSnapshotterRootfsDir(client, "abcd", "/")
+	as.Nil(err)
+	as.Equal("/home/docker/rootfs/overlayfs/abcd", dir)
+
+	// cAdvisor in a container sees the host filesystem under /rootfs.
+	dir, err = containerdSnapshotterRootfsDir(client, "abcd", "/rootfs")
+	as.Nil(err)
+	as.Equal("/rootfs/home/docker/rootfs/overlayfs/abcd", dir)
 }
 
 func TestStorageDirDetectionWithOldVersions(t *testing.T) {
