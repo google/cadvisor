@@ -422,9 +422,10 @@ In the example above:
 * `instructions` will be measured as a non-grouped event and is specified using human friendly interface that can be
 obtained by calling `perf list`. You can use any name that appears in the output of `perf list` command. This is
 interface that majority of users will rely on.
-* `instructions_retired` will be measured as non-grouped event and is specified using an advanced API that allows
-to specify any perf event available (some of them are not named and can't be specified with plain string). Event name
-should be a human readable string that will become a metric name.
+* `instructions_retired` is a non-grouped event defined with the advanced API, which also supports events
+that have no predefined name. Choose a human-readable name for the event. The Prometheus exporter uses this
+name as the value of the `event` label. To query the counters for this event, use
+`container_perf_events_total{event="instructions_retired"}`.
 * `cas_count_read` will be measured as uncore non-grouped event on all Integrated Memory Controllers Performance Monitoring Units because of unset `type` field and
 `uncore_imc` prefix.
 
