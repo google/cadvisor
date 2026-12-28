@@ -208,7 +208,9 @@ func DeprecatedStatsFromV1(cont *v1.ContainerInfo) []DeprecatedContainerStats {
 		if stat.HasFilesystem {
 			stat.Filesystem = val.Filesystem
 		}
-		if stat.HasDiskIo {
+		// DiskIo is only collected when the diskIO metric is enabled, while HasDiskIo
+		// only says that the container has an io cgroup.
+		if stat.HasDiskIo && val.DiskIo != nil {
 			stat.DiskIo = *val.DiskIo
 		}
 		if stat.HasCustomMetrics {
