@@ -219,3 +219,19 @@ func TestLimitedSize(t *testing.T) {
 	expectSize(t, sb, 5)
 	expectAllElements(t, sb, []int{6, 7, 8, 9, 10})
 }
+
+func TestAddOutOfOrderWithAgeLimit(t *testing.T) {
+	sb := NewTimedStore(5*time.Second, -1)
+	sb.Add(createTime(5), 5)
+	sb.Add(createTime(10), 10)
+	expectAllElements(t, sb, []int{10})
+
+	// A delayed entry at or before the cutoff must not reappear.
+	sb.Add(createTime(5), 5)
+	sb.Add(createTime(4), 4)
+	expectAllElements(t, sb, []int{10})
+
+	// A delayed entry inside the window is still inserted in order.
+	sb.Add(createTime(6), 6)
+	expectAllElements(t, sb, []int{6, 10})
+}
