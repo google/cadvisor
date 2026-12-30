@@ -581,10 +581,16 @@ function drawImages(images) {
   for (var i = 0; i < images.length; i++) {
     var elements = [];
     var tags = [];
-    var repos = images[i].repo_tags[0].split(':');
+    // Untagged images have no repo tags. The table renders HTML, so escape the
+    // placeholder.
+    var repoTags = images[i].repo_tags || [];
+    if (repoTags.length == 0) {
+      repoTags = ['&lt;none&gt;:&lt;none&gt;'];
+    }
+    var repos = repoTags[0].split(':');
     repos.splice(-1, 1);
-    for (var j = 0; j < images[i].repo_tags.length; j++) {
-      var splits = images[i].repo_tags[j].split(':');
+    for (var j = 0; j < repoTags.length; j++) {
+      var splits = repoTags[j].split(':');
       if (splits.length > 1) {
         tags.push(splits[splits.length - 1]);
       }
