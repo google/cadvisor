@@ -75,9 +75,8 @@ func (s *TimedStore) Add(timestamp time.Time, item interface{}) {
 		s.buffer[index] = data
 	}
 
-	// Remove any elements before eviction time.
-	// TODO(rjnagal): This is assuming that the added entry has timestamp close to now.
-	evictTime := timestamp.Add(-s.age)
+	// Anchor the retention window to the newest entry even for out-of-order adds.
+	evictTime := s.buffer[len(s.buffer)-1].timestamp.Add(-s.age)
 	index := sort.Search(len(s.buffer), func(index int) bool {
 		return s.buffer[index].timestamp.After(evictTime)
 	})
