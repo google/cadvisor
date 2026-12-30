@@ -263,8 +263,10 @@
       {{end}}
     </div>
     <script type="text/javascript">
-      google.charts.setOnLoadCallback(startPage({{.ContainerName}}, {{.CpuAvailable}}, {{.MemoryAvailable}}, {{.Root}}, {{.IsRoot}}));
-      drawImages({{.DockerImages}});
+      google.charts.setOnLoadCallback(function() {
+        startPage({{.ContainerName}}, {{.CpuAvailable}}, {{.MemoryAvailable}}, {{.Root}}, {{.IsRoot}});
+        drawImages({{.DockerImages}});
+      });
     </script>
   </body>
 </html>
